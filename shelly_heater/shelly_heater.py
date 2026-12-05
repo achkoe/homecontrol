@@ -77,27 +77,41 @@ def read_db():
 def run():
     previous_state, previous_power, previous_time = None, -100, time.time() - 2 * TIME_DELTA
     url = f"http://{IPADDRESS}/rpc"
+    LOGGER.info(f"run {url}")
     payload = {"id":1,"method":"Shelly.GetStatus"}
     
     while True:
-        r = requests.post(url, data=json.dumps(payload))
-        r = r.json()
-        r = r["result"]["switch:0"]
-        data = dict(time=time.time(), state=r["output"], power=r["apower"], aenergy=r["aenergy"]["total"])
-        LOGGER.debug(data)
-        
-        if previous_state != data["state"] or abs(data["power"] - previous_power) > POWER_DELTA or data["time"] - previous_time > TIME_DELTA:
-            previous_state = data["state"]
-            previous_power = data["power"]
-            previous_time = data["time"]
+        success = False
+        while True:
             try:
-                connection = sqlite3.connect(DBPATH)
-                cursor = connection.cursor()
-                LOGGER.info(f"{TABLENAME} -> {DBVALUES} -> {data}")
-                cursor.execute(f"INSERT INTO {TABLENAME} VALUES({DBVALUES})", data)
-                connection.commit()
+                r = requests.post(url, data=json.dumps(payload))
+                success = r.status_code == 200
+                LOGGER.info(f"status_code -> {r.status_code}")
+                if success is True:
+                    break
             except Exception as e:
                 LOGGER.critical(f"ERROR: {str(e)}")
+            time.sleep(10)                
+
+        if success is True:
+            r = r.json()
+            r = r["result"]["switch:0"]
+            data = dict(time=time.time(), state=r["output"], power=r["apower"], aenergy=r["aenergy"]["total"])
+            LOGGER.debug(data)
+            
+            if previous_state != data["state"] or abs(data["power"] - previous_power) > POWER_DELTA or data["time"] - previous_time > TIME_DELTA:
+                previous_state = data["state"]
+                previous_power = data["power"]
+                previous_time = data["time"]
+                try:
+                    connection = sqlite3.connect(DBPATH)
+                    cursor = connection.cursor()
+                    LOGGER.info(f"{TABLENAME} -> {DBVALUES} -> {data}")
+                    cursor.execute(f"INSERT INTO {TABLENAME} VALUES({DBVALUES})", data)
+                    connection.commit()
+                except Exception as e:
+                    LOGGER.critical(f"ERROR: {str(e)}")
+
         time.sleep(TIME_INTERVAL)
 
 
