@@ -11,13 +11,30 @@ loglevel = logging.INFO
 logging.basicConfig(format="%(levelname)s:%(asctime)s:%(lineno)d:%(message)s", level=loglevel)
 LOGGER = logging.getLogger()
 
-TOPICS = [
-    "temperature", "humidity", "waterlevel", "moisture", "light-on", "light-mode", "heater-on", "heater-mode", 
-    "fan-on", "fan-mode", "humidifier-on", "humidifier-mode", "exhaustairfan-on", "exhaustairfan-mode", "pump1-on", 
-    "pump2-on", "pump1-mode", "pump2-mode"]
+TOPICMAP = {
+    "temperature": dict(limit=0.2, type=float),
+    "humidity": dict(limit=0.5, type=float),
+    "waterlevel": dict(limit=None, type=int),
+    "moisture1": dict(limit=1.0, type=float),
+    "moisture2": dict(limit=1.0, type=float),
+    "light-on": dict(limit=None, type=bool),
+    "light-mode": dict(limit=None, type=str),
+    "heater-on": dict(limit=None, type=bool),
+    "heater-mode": dict(limit=None, type=str),
+    "fan-on": dict(limit=None, type=bool),
+    "fan-mode": dict(limit=None, type=str),
+    "humidifier-on": dict(limit=None, type=bool),
+    "humidifier-mode": dict(limit=None, type=str),
+    "exhaustairfan-on": dict(limit=None, type=bool),
+    "exhaustairfan-mode": dict(limit=None, type=str),
+    "pump1-on": dict(limit=None, type=bool),
+    "pump2-on": dict(limit=None, type=bool),
+    "pump1-mode": dict(limit=None, type=str),
+    "pump2-mode": dict(limit=None, type=str),
+}
 
 QOS = 0
-TOPIC = [(f"growcontrol/{key}", QOS) for key in TOPICS]
+TOPIC = [(f"growcontrol/{key}", QOS) for key in TOPICMAP]
 BROKER_ADDRESS = "127.0.0.1" 
 PORT = 1883 
 
@@ -33,10 +50,25 @@ def on_message(client, userdata, message):
     source, key = message.topic.split("/")
     LOGGER.info(f"{t}: {source}|{key} -> {msg}")
 
+    if userdata.previous.get(key, None) is None:
+        userdata.previous[key] = TOPICMAP[key]["type"](msg)
+
+    limit = TOPICMAP.get(key, {}).get("limit", None) 
+    current = TOPICMAP[key]["type"](msg)
+    previous = userdata.previous[key]
+    if limit is not None:
+        if abs(current - previous) > limit:
+            LOGGER.critical(f"write database {key}")
+    else:
+        if current != previous:
+            LOGGER.critical(f"write database {key}")
+
+    userdata.previous[key] = TOPICMAP[key]["type"](msg)
+
 
 def write_database():
     print(f"connecting to {BROKER_ADDRESS}:{PORT}")
-    client = mqtt.Client(enums.CallbackAPIVersion(2), userdata=SimpleNamespace()) 
+    client = mqtt.Client(enums.CallbackAPIVersion(2), userdata=SimpleNamespace(previous=dict((key, None) for key in TOPICMAP))) 
     client.on_connect = on_connect 
     client.on_message = on_message 
     client.connect(BROKER_ADDRESS, PORT) 
