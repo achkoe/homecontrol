@@ -1,3 +1,4 @@
+"""MQTT reader for growcontrol"""
 import logging
 import time
 from types import SimpleNamespace
@@ -18,8 +19,6 @@ TOPICS = [
 QOS = 0
 TOPIC = [(f"growcontrol/{key}", QOS) for key in TOPICS]
 BROKER_ADDRESS = "127.0.0.1" 
-#BROKER_ADDRESS = "localhost" 
-#BROKER_ADDRESS = "192.168.178.152" 
 PORT = 1883 
 
 
