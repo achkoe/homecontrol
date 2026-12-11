@@ -38,6 +38,8 @@ TOPIC = [(f"growcontrol/{key}", QOS) for key in TOPICMAP]
 BROKER_ADDRESS = "127.0.0.1" 
 PORT = 1883 
 
+INTERVAL = 60   # seconds
+
 
 def on_connect(client, userdata, flags, rc, properties): 
     LOGGER.info(f"Connected to MQTT Broker {BROKER_ADDRESS}") 
@@ -53,22 +55,27 @@ def on_message(client, userdata, message):
     if userdata.previous.get(key, None) is None:
         userdata.previous[key] = TOPICMAP[key]["type"](msg)
 
-    limit = TOPICMAP.get(key, {}).get("limit", None) 
     current = TOPICMAP[key]["type"](msg)
     previous = userdata.previous[key]
-    if limit is not None:
-        if abs(current - previous) > limit:
-            LOGGER.critical(f"write database {key}")
-    else:
-        if current != previous:
-            LOGGER.critical(f"write database {key}")
 
-    userdata.previous[key] = TOPICMAP[key]["type"](msg)
+    if time.time() - userdata.lasttime > INTERVAL:
+        LOGGER.critical(f"write database {key}")
+        userdata.previous[key] = current
+    else:
+        limit = TOPICMAP.get(key, {}).get("limit", None) 
+        if limit is not None:
+            if abs(current - previous) > limit:
+                LOGGER.critical(f"write database {key}")
+                userdata.previous[key] = current
+        else:
+            if current != previous:
+                LOGGER.critical(f"write database {key}")
+                userdata.previous[key] = current
 
 
 def write_database():
     print(f"connecting to {BROKER_ADDRESS}:{PORT}")
-    client = mqtt.Client(enums.CallbackAPIVersion(2), userdata=SimpleNamespace(previous=dict((key, None) for key in TOPICMAP))) 
+    client = mqtt.Client(enums.CallbackAPIVersion(2), userdata=SimpleNamespace(lasttime=0, previous=dict((key, None) for key in TOPICMAP))) 
     client.on_connect = on_connect 
     client.on_message = on_message 
     client.connect(BROKER_ADDRESS, PORT) 
